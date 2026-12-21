@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
+import { BASE_PATH } from "./lib/paths";
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  basePath: BASE_PATH,
+  poweredByHeader: false,
   turbopack: {
     rules: {
       "*.css": {

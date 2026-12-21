@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Interview Coach
 
-## Getting Started
+Mock interviews for finance and analytics roles. An interviewer model asks one question at a time; a **separate** grader scores each answer against anchored rubrics; a grounded rewriter improves the answer using only facts the candidate has actually provided.
 
-First, run the development server:
+Served at `iamarjunagarwal.com/interview-coach`. Status: **Phase 0 (foundation)**. See `DECISIONS.md` for the choices made so far.
+
+## Stack
+
+Next.js 16 (App Router, TypeScript) · Supabase (Postgres, Auth, RLS) · Anthropic API · Vercel · Vitest · Playwright
+
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then fill in the values (see below)
+npm run dev                  # http://localhost:3000/interview-coach
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Environment variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+All are listed in `.env.example`. `NEXT_PUBLIC_*` values reach the browser; everything else is server-only and validated by `lib/env.ts`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Where it's used |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase clients (RLS applies) |
+| `SUPABASE_SECRET_KEY` | Server-only admin client: demo rows, traces, quotas, cleanup |
+| `LLM_MODE` | `live` (Anthropic) or `mock` (fixtures; tests and CI) |
+| `ANTHROPIC_API_KEY` | Required when `LLM_MODE=live` |
+| `MODEL_INTERVIEWER`, `MODEL_GRADER`, `MODEL_FAST` | Model routing (defaults: Sonnet 5.5, Opus 5.5, Haiku 5.5) |
+| `OWNER_EMAILS` | Comma-separated owner emails for personal mode. Also add them to `public.allowed_emails`. |
+| `PERSONAL_MONTHLY_CAP_USD` | Safety-net monthly cap for personal mode |
+| `DEMO_SESSION_SECRET`, `IP_HASH_SALT`, `CRON_SECRET`, `PREP_PACK_HOOK_TOKEN` | Signing, hashing and endpoint auth. Generate with `openssl rand -base64 48`. |
+| `SEC_USER_AGENT` | SEC EDGAR requests (Phase 3) |
 
-## Learn More
+The demo daily spend cap lives in the database: `public.app_settings` key `demo_daily_cap_usd` (default `2`).
 
-To learn more about Next.js, take a look at the following resources:
+### Database
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Migrations are in `supabase/migrations/`. Apply them with the Supabase CLI (`npx supabase db push`) or the Supabase MCP. Never edit the schema in the dashboard. `supabase/tests/rls_smoke.sql` checks the RLS rules (it rolls back after running).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
+| Script | What it does |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run lint` / `npm run typecheck` | ESLint / route typegen + `tsc` |
+| `npm test` | Unit + integration tests (Vitest, mock LLM) |
+| `npm run test:e2e` | Playwright, desktop + mobile, against a production build in mock mode |
+| `npm run secrets:scan` | Secret scan of tracked files (`-- --bundle` after a build also scans client JS) |
+| `npm run eval` | AI eval harness (Phase 2) |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Layout
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+app/                 pages and route handlers (basePath /interview-coach)
+lib/llm/             client.ts (the only way to call a model), transports, pricing, budgets, prompts/
+lib/supabase/        user (RLS) and admin clients
+lib/auth/            allowlist and requireOwner()
+proxy.ts             session refresh + owner gate for /app and /admin
+supabase/            migrations and SQL tests
+tests/               unit, integration, e2e
+evals/               eval datasets, runners, reports (Phase 2)
+docs/                architecture, evals log, case study
+```
