@@ -6,6 +6,7 @@ import { SpendCapGuard, SupabaseSpendStore } from "./budget";
 import { LLMClient } from "./client";
 import { SupabaseTraceSink } from "./trace-sinks";
 import { AnthropicTransport } from "./transports/anthropic";
+import { installDefaultFixtures } from "./fixtures/default";
 import { MockTransport } from "./transports/mock";
 import type { Transport } from "./types";
 
@@ -20,7 +21,10 @@ export function getLLM(): LLMClient {
 
   let transport: Transport;
   if (env.LLM_MODE === "mock") {
-    mockTransport ??= new MockTransport();
+    if (!mockTransport) {
+      mockTransport = new MockTransport({ latencyMs: 150 });
+      installDefaultFixtures(mockTransport);
+    }
     transport = mockTransport;
   } else {
     transport = new AnthropicTransport(env.ANTHROPIC_API_KEY!);

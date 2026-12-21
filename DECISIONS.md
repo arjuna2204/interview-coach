@@ -74,3 +74,52 @@ Choices made where the build prompt left room. Newest at the bottom. Each entry:
 ## D-010 · Secret scanning with a local script (2026-12-20)
 
 **Decision.** `scripts/scan-secrets.mjs` checks tracked files for key patterns (Anthropic, Supabase secret / service_role JWT, private keys, GitHub, AWS) and, after a build, checks `.next/static` for those patterns and for server-only env var names. Runs in CI. No third-party action, so nothing needs a license or extra token.
+
+## D-011 · Interviewer = controller call + voice call (2026-12-20)
+
+**Decision.** Each interviewer turn is two calls. A small structured call on the fast tier (`interviewer_decision.v1`) judges the reply: follow up, move on, or redirect (asked for the answer, a score, or tried to change the interviewer's instructions). A streamed call on the interviewer tier (`interviewer_voice.v1`) says the words, in persona.
+
+- The state machine (`lib/core/interview/machine.ts`) applies the decision and enforces every cap in code: max questions (6), follow-ups per question (2), redirects per question (2), and a hard stop at 30 candidate turns. The model can suggest a follow-up; it can't take one past the cap.
+- If the controller call fails twice, the interview moves to the next question rather than erroring. Budget errors still surface.
+- The controller is skipped when no follow-ups or redirects are left.
+- **Why:** the voice prompt stays simple (say this, in character, never score), the decision is testable JSON, and a manipulative answer can't talk the model into an endless loop.
+
+## D-012 · Grading happens at the end of the session (2026-12-20)
+
+**Decision.** No grading during the interview. When the session ends (naturally or via "End interview"), the review page calls `/api/session/[id]/finish`, which grades each answered question (the whole exchange, follow-ups included) and then writes a grounded rewrite, two questions at a time.
+
+- The grade is stored on the last candidate turn for that question. `scores_json` holds per-criterion scores plus strengths, red flags and `answered_the_question`.
+- Finishing is idempotent: graded questions are skipped, so a retry after a failure only redoes what failed. A failed rewrite still saves the grade.
+- Competency scores are an EWMA (alpha 0.3) of the overall score per question competency.
+- No separate `/api/grade` or `/api/rewrite` routes: nothing needs them yet.
+
+## D-013 · Deterministic grounding guards (2026-12-20)
+
+**Decision.** Prompts tell the model not to invent; code checks it. Each check runs inside the Zod schema (`superRefine`), so a violation triggers the client's normal "retry once with the problem, then fail cleanly" path.
+
+- **Grader:** every `evidence_quote` must appear in the candidate's words (normalised for case, quotes, dashes and whitespace; "..." joins pieces that must appear in order).
+- **Rewriter:** every number must appear in the answer, a fact or a confirmed story; anything else must be an `[ADD …]` placeholder. Placeholders listed must match those in the text exactly; fact ids must exist.
+- **Story extractor:** same number rule against the facts; every story must cite real fact ids.
+- **Resume parser:** fact statements can only contain numbers from the resume.
+- Facts and stories reach prompts as short labels (F1, S1) and map back to database ids in code.
+- Only confirmed stories feed rewrites. Drafts from the resume start unverified.
+
+## D-014 · Ingestion safety (2026-12-20)
+
+**Decision.**
+- Contact details (emails, phones, street addresses, City-ST-ZIP lines, LinkedIn/GitHub/X links) are stripped before the resume is stored or sent to a model. Names stay.
+- Uploads: type comes from magic bytes; 5 MB cap; PDFs up to 10 pages; scanned or image-only files get a "paste the text instead" message.
+- Job URLs go through `safeFetchText`: http/https on default ports only, no credentials in the URL, internal hostnames refused, and every resolved address checked at connect time inside an undici Agent, so DNS rebinding can't sneak past. A host is refused if any of its addresses is private, loopback, link-local (incl. metadata), CGNAT, multicast, unique-local or IPv4-mapped. Redirects are followed by hand (max 3), each re-checked. 8 s timeout, 2 MB cap. HTML is reduced to text with scripts, styles, comments and hidden elements dropped.
+
+## D-015 · Data access and rate limits (2026-12-20)
+
+**Decision.**
+- Services depend on a `Repo` interface. `SupabaseRepo` filters every query by `profile_id` even under RLS, because the same code will run with the service role for demo profiles. `MemoryRepo` backs the tests.
+- Owner routes check same-origin on POST, then per-profile fixed-window limits via a `hit_rate_limit` rpc (migration 3). For the owner, the limiter fails open if the rpc errors; the demo (Phase 4) will fail closed.
+- Personal sessions carry a $3 per-session budget on top of the monthly cap.
+
+## D-016 · Mock-mode fixtures and the personal-mode e2e test (2026-12-20)
+
+**Decision.** In `LLM_MODE=mock`, `lib/llm/fixtures/default.ts` answers every call type with replies that pass the schemas and guards, so the full flow runs offline (dev without a key, e2e, CI). The integration tests run the whole flow on these fixtures.
+
+A browser e2e test of personal mode needs a signed-in owner. That waits for a test-auth path (a seeded test user on a non-production Supabase branch); until then personal mode is covered by service-level and route-level integration tests.

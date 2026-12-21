@@ -49,6 +49,16 @@ Migrations are in `supabase/migrations/`. Apply them with the Supabase CLI (`npx
 | `npm run secrets:scan` | Secret scan of tracked files (`-- --bundle` after a build also scans client JS) |
 | `npm run eval` | AI eval harness (Phase 2) |
 
+## Personal mode (Phase 1)
+
+1. Sign in at `/interview-coach/login` with an allowlisted email.
+2. **Resume:** upload a PDF/DOCX/TXT or paste text. Contact details are stripped first. The app pulls out facts and drafts STAR stories marked *unverified*.
+3. **Stories:** fill the `[ADD …]` gaps with what really happened and confirm each story. Only confirmed stories are used in rewrites.
+4. **Add job:** paste a job description or a public link.
+5. **Job page:** generate questions (type, count, difficulty), tick the ones to practise, pick an interviewer persona, and start.
+6. **Interview:** answer in the text box (Ctrl/⌘+Enter to send). The interviewer may ask up to two follow-ups per question. No scores are shown during the interview.
+7. **Feedback:** a separate grader scores each answer against the rubric, quoting your words, with one main fix and a rewrite that uses only your facts. Missing details show up as highlighted `[ADD …]` placeholders.
+
 ## Layout
 
 ```
