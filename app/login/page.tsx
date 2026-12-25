@@ -18,6 +18,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           That account doesn&apos;t have access to personal mode.
         </p>
       )}
+      {error === "link_invalid" && (
+        <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          That sign-in link didn&apos;t work. Links expire after an hour, work once, and must be opened in
+          the same browser you requested them from. Request a new one below.
+        </p>
+      )}
       <LoginForm />
     </main>
   );

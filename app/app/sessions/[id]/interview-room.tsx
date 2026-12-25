@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiPath, postJson, readError } from "@/lib/client/api";
+import { joinSpeech, useSpeechInput } from "@/lib/client/speech";
 import { btn, btnQuiet, input } from "../../_components/ui";
 
 type Turn = { role: "interviewer" | "candidate"; text: string };
@@ -37,8 +38,16 @@ export function InterviewRoom(props: {
   const started = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   const elapsed = useElapsed(streaming || done ? null : askedAt);
+  const appendSpeech = useCallback((text: string) => setAnswer((a) => joinSpeech(a, text)), []);
+  const speech = useSpeechInput(appendSpeech);
+  // While dictating, show the phrase in progress after the text recognised so far.
+  const shownAnswer = speech.listening ? joinSpeech(answer, speech.interim) : answer;
 
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }), [turns]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView, and an
+  // effect that returns anything but a cleanup function crashes React.
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [turns]);
 
   const runTurn = useCallback(
     async (candidate?: string) => {
@@ -93,14 +102,16 @@ export function InterviewRoom(props: {
   }, [props.phase, runTurn]);
 
   function submit() {
-    const text = answer.trim();
+    const text = shownAnswer.trim();
     if (!text || streaming || done) return;
+    speech.cancel();
     setAnswer("");
     void runTurn(text);
   }
 
   async function endEarly() {
     if (!confirm("End the interview now? Answers so far will be graded.")) return;
+    speech.cancel();
     try {
       await postJson(`/session/${props.sessionId}/end`, {});
       router.push(`/app/sessions/${props.sessionId}/review`);
@@ -154,9 +165,12 @@ export function InterviewRoom(props: {
             id="answer"
             rows={6}
             className={input}
-            value={answer}
+            value={shownAnswer}
             disabled={streaming}
-            placeholder="Answer as you would out loud."
+            readOnly={speech.listening}
+            placeholder={
+              speech.supported ? "Press the mic and speak, or type your answer." : "Answer as you would out loud."
+            }
             onChange={(e) => setAnswer(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -171,7 +185,25 @@ export function InterviewRoom(props: {
             </button>
             <div className="flex items-center gap-3">
               <span className="hidden text-xs text-neutral-500 sm:inline">Ctrl/⌘ + Enter</span>
-              <button className={btn} onClick={submit} disabled={streaming || !answer.trim()}>
+              {speech.supported && (
+                <button
+                  type="button"
+                  className={
+                    speech.listening
+                      ? `${btnQuiet} border-red-400 text-red-700 dark:border-red-500 dark:text-red-400`
+                      : btnQuiet
+                  }
+                  onClick={speech.listening ? speech.stop : speech.start}
+                  disabled={streaming}
+                  aria-pressed={speech.listening}
+                >
+                  <span aria-hidden className={speech.listening ? "animate-pulse" : undefined}>
+                    ●{" "}
+                  </span>
+                  {speech.listening ? "Stop" : "Speak"}
+                </button>
+              )}
+              <button className={btn} onClick={submit} disabled={streaming || !shownAnswer.trim()}>
                 {streaming ? "…" : "Send"}
               </button>
             </div>
@@ -179,7 +211,7 @@ export function InterviewRoom(props: {
         </div>
       )}
       <p role="alert" className="min-h-5 text-sm text-red-700 dark:text-red-400">
-        {error}
+        {error ?? speech.error}
       </p>
     </div>
   );
