@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGraderPrompt } from "@/lib/llm/prompts/grader.v1";
+import { GeneratedQuestion } from "@/lib/llm/schemas";
 import { buildDecisionPrompt, buildVoicePrompt } from "@/lib/llm/prompts/interviewer.v1";
 import { buildJobParserPrompt } from "@/lib/llm/prompts/job-parser.v1";
 import { buildResumeParserPrompt } from "@/lib/llm/prompts/resume-parser.v1";
@@ -73,6 +74,25 @@ describe("prompt builders", () => {
     const { system } = all(buildVoicePrompt({ persona: "rushed_md", company: "X", role: "Analyst", exchange: [], action: { type: "wrap" } }));
     expect(system).toMatch(/Never grade, score/);
     expect(system).toMatch(/Never coach/);
+  });
+});
+
+describe("prompt fixes from the first live run", () => {
+  const voice = (action: Parameters<typeof buildVoicePrompt>[0]["action"]) =>
+    buildVoicePrompt({ persona: "hr_screener", company: "X", role: "Analyst", exchange: [], action }).messages[0].content;
+
+  it("only the first turn says the interview is starting", () => {
+    expect(voice({ type: "intro_and_ask", questionText: "Q" })).toContain("The interview is starting");
+    for (const a of [voice({ type: "ask", questionText: "Q" }), voice({ type: "wrap" })]) {
+      expect(a).not.toContain("The interview is starting");
+    }
+    expect(voice({ type: "ask", questionText: "Q" })).toContain("Do not greet");
+  });
+
+  it("generated questions must use a tracked competency", () => {
+    const q = { category: "behavioral", difficulty: 2, text: "Q", why_asked: "W" };
+    expect(GeneratedQuestion.safeParse({ ...q, competency: "technical" }).success).toBe(true);
+    expect(GeneratedQuestion.safeParse({ ...q, competency: "financial modeling" }).success).toBe(false);
   });
 });
 

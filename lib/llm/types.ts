@@ -14,6 +14,7 @@ export type CallType =
   | "interview_turn"
   | "grade"
   | "rewrite"
+  | "check_claims"
   | "summarize_session"
   | "eval_judge"
   | "healthcheck";

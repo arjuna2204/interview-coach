@@ -167,4 +167,6 @@ export function installDefaultFixtures(t: MockTransport) {
       placeholders: [{ text: placeholder, what_is_needed: "A measurable outcome, such as time saved or accuracy." }],
     };
   });
+
+  t.on("check_claims", () => ({ edits: [] }));
 }

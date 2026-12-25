@@ -14,6 +14,7 @@ export const UNTRUSTED_TAGS = [
   "story_bank",
   "facts",
   "research_brief",
+  "draft_rewrite",
   "interviewer_notes",
 ] as const;
 

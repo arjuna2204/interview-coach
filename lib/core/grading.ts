@@ -1,11 +1,13 @@
 import type { LLMClient } from "@/lib/llm/client";
 import type { LabeledFact, LabeledStory } from "@/lib/llm/prompts/common";
+import { buildClaimCheckerPrompt, CLAIM_CHECKER_VERSION } from "@/lib/llm/prompts/claim-checker.v1";
 import { buildGraderPrompt, GRADER_VERSION } from "@/lib/llm/prompts/grader.v1";
 import type { ExchangeTurn } from "@/lib/llm/prompts/interviewer.v1";
 import { buildRewriterPrompt, REWRITER_VERSION } from "@/lib/llm/prompts/rewriter.v1";
 import type { Rubric } from "@/lib/llm/rubrics";
-import { gradeSchemaFor, RewriteOutput, type GradeOutput } from "@/lib/llm/schemas";
+import { ClaimCheckOutput, gradeSchemaFor, RewriteOutput, type GradeOutput } from "@/lib/llm/schemas";
 import type { CallContext } from "@/lib/llm/types";
+import { applyClaimEdits } from "./claims";
 import { storyText } from "./facts";
 import { findPlaceholders, quoteAppearsIn, unsupportedNumbers, wordCount } from "./grounding";
 
@@ -52,7 +54,12 @@ export async function gradeExchange(
   return { grade: res.data as GradeOutput, model: res.model, usdCost: res.usdCost };
 }
 
-/** Grounded rewrite (§6.9). Numbers must come from the answer, facts or stories; placeholders listed exactly. */
+/**
+ * Grounded rewrite (§6.9). Numbers must come from the answer, facts or stories;
+ * placeholders listed exactly. A second call then finds unsupported claims in
+ * the wording, and code cuts them. If that check fails, so does the rewrite:
+ * an unchecked rewrite is never returned.
+ */
 export async function rewriteAnswer(
   llm: LLMClient,
   ctx: CallContext,
@@ -91,5 +98,42 @@ export async function rewriteAnswer(
     timeoutMs: 120_000,
     ctx,
   });
-  return { rewrite: res.data, model: res.model, usdCost: res.usdCost };
+  const checked = await checkClaims(llm, ctx, input, res.data);
+  return {
+    rewrite: checked.rewrite,
+    claimsRemoved: checked.edits,
+    model: res.model,
+    usdCost: res.usdCost + checked.usdCost,
+  };
+}
+
+async function checkClaims(
+  llm: LLMClient,
+  ctx: CallContext,
+  input: { question: { text: string }; candidateText: string; facts: LabeledFact[]; stories: LabeledStory[] },
+  draft: RewriteOutput,
+) {
+  const schema = ClaimCheckOutput.superRefine((v, c) => {
+    for (const message of applyClaimEdits(draft, v.edits, input.candidateText).problems) c.addIssue({ code: "custom", path: ["edits"], message });
+  });
+  const { system, messages } = buildClaimCheckerPrompt({
+    questionText: input.question.text,
+    candidateText: input.candidateText,
+    rewrite: draft.rewrite,
+    facts: input.facts,
+    stories: input.stories,
+  });
+  const res = await llm.structured({
+    callType: "check_claims",
+    promptVersion: CLAIM_CHECKER_VERSION,
+    tier: "grader",
+    system,
+    messages,
+    schema,
+    effort: "medium",
+    maxTokens: 4000,
+    timeoutMs: 120_000,
+    ctx,
+  });
+  return { rewrite: applyClaimEdits(draft, res.data.edits, input.candidateText).result, edits: res.data.edits.length, usdCost: res.usdCost };
 }

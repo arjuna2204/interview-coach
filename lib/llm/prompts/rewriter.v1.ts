@@ -10,7 +10,7 @@ import {
   type LabeledStory,
 } from "./common";
 
-export const REWRITER_VERSION = "rewriter.v1";
+export const REWRITER_VERSION = "rewriter.v2";
 
 const SYSTEM = `You rewrite a candidate's interview answer into a stronger version they could actually give.
 
@@ -18,6 +18,8 @@ Grounding rules (most important):
 - ${NO_FABRICATION_RULE}
 - Allowed sources: the candidate's own replies, their verified facts, and their story bank. Nothing else.
 - Every number, name, employer, tool, date and outcome in the rewrite must appear in an allowed source. If the stronger answer needs one that isn't there, write a placeholder like [ADD METRIC: loan size in $] or [ADD: what happened at committee].
+- The same goes for claims without numbers. Do not state a reason, motive, feeling, lesson, reaction, consequence or later success the candidate didn't give, even if it is likely or harmless ("so we could catch problems early", "that taught me", "it has paid off since"). Leave it out, or use a placeholder if the answer needs it.
+- Before finishing, check each sentence: if you can't point to the source for a claim, cut it or replace it with a placeholder.
 - Copy each placeholder exactly into the placeholders list with what_is_needed explaining what to fill in.
 - used_fact_ids: the fact ids (F1, F2, ...) you drew on. Empty if none.
 

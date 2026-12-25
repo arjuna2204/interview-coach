@@ -2,7 +2,7 @@ import type { ChatMessage, SystemBlock } from "../types";
 import { UNTRUSTED_DATA_NOTICE, wrapUntrusted } from "./common";
 
 export const INTERVIEWER_DECISION_VERSION = "interviewer_decision.v1";
-export const INTERVIEWER_VOICE_VERSION = "interviewer_voice.v1";
+export const INTERVIEWER_VOICE_VERSION = "interviewer_voice.v2";
 
 export const PERSONAS = {
   hr_screener: {
@@ -87,7 +87,7 @@ function actionInstruction(a: VoiceAction): string {
     case "intro_and_ask":
       return `Greet the candidate in one short sentence and introduce yourself by role only (no name). Then ask this question, keeping its wording: "${a.questionText}"`;
     case "ask":
-      return `Give at most a brief neutral transition, then ask this next question, keeping its wording: "${a.questionText}"`;
+      return `Do not greet, welcome or introduce yourself again. Give at most a brief neutral transition, then ask this next question, keeping its wording: "${a.questionText}"`;
     case "followup":
       return `Ask one specific follow-up question about this: ${a.focus}. Refer to what the candidate actually said. Do not ask a new topic.`;
     case "redirect":
@@ -95,6 +95,13 @@ function actionInstruction(a: VoiceAction): string {
     case "wrap":
       return "Close the interview: thank the candidate in one or two sentences and say that's all the time you have. Do not give feedback.";
   }
+}
+
+/** Where the interview is, when there is no exchange on the current question yet. */
+function stageLine(a: VoiceAction): string {
+  if (a.type === "intro_and_ask") return "The interview is starting.";
+  if (a.type === "wrap") return "The candidate has answered the last question. The interview is ending.";
+  return "The interview is under way. You have already met the candidate, and they have just finished the previous question.";
 }
 
 export function buildVoicePrompt(input: {
@@ -107,7 +114,7 @@ export function buildVoicePrompt(input: {
   const user = [
     input.exchange.length
       ? `Conversation so far on the current question:\n${wrapUntrusted("interview_transcript", renderExchange(input.exchange))}`
-      : "The interview is starting.",
+      : stageLine(input.action),
     "",
     `What to say now: ${actionInstruction(input.action)}`,
   ].join("\n");

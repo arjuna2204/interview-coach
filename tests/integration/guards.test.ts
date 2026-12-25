@@ -74,6 +74,7 @@ describe("rewriter grounding guard", () => {
         placeholders: [{ text: "[ADD METRIC: hours per month]", what_is_needed: "Hours saved" }],
       },
     );
+    transport.enqueue("check_claims", { edits: [] });
     const out = await rewriteAnswer(client, ctx, input);
     expect(out.rewrite.used_fact_ids).toEqual(["F1"]);
     const retryMsg = JSON.stringify(transport.callsOf("rewrite")[1].messages);
@@ -86,6 +87,50 @@ describe("rewriter grounding guard", () => {
     const bad = { rewrite: "Did it [ADD: what].", used_fact_ids: [], placeholders: [] };
     transport.enqueue("rewrite", bad, bad);
     await expect(rewriteAnswer(client, ctx, input)).rejects.toBeInstanceOf(LLMError);
+  });
+});
+
+describe("claim check on rewrites", () => {
+  const input = {
+    question: { text: "Q", category: "behavioral" },
+    candidateText: answer,
+    grade: grade("x"),
+    facts: [],
+    stories: [],
+  };
+  const lie = "Those checks have paid off since.";
+  const draft = { rewrite: `I rebuilt the credit report in SQL. ${lie}`, used_fact_ids: [], placeholders: [] };
+  const edit = (replacement: string, placeholders: { text: string; what_is_needed: string }[] = []) => ({
+    edits: [{ quote: lie, problem: "invented later success", replacement, placeholders }],
+  });
+
+  it("removes an unsupported claim and sends the checker only the candidate's own sources", async () => {
+    const { client, transport } = testLLM();
+    transport.enqueue("rewrite", draft);
+    transport.enqueue("check_claims", edit(""));
+    const out = await rewriteAnswer(client, ctx, input);
+    expect(out.rewrite.rewrite).toBe("I rebuilt the credit report in SQL.");
+    expect(out.claimsRemoved).toBe(1);
+    // The grader's advice can contain example claims, so it must not look like a source.
+    expect(JSON.stringify(transport.callsOf("check_claims")[0].messages)).not.toContain("Quantify the impact.");
+  });
+
+  it("turns a needed detail into a listed placeholder", async () => {
+    const { client, transport } = testLLM();
+    const gap = { text: "[ADD: what changed afterwards]", what_is_needed: "A real later result" };
+    transport.enqueue("rewrite", draft);
+    transport.enqueue("check_claims", edit(gap.text, [gap]));
+    const out = await rewriteAnswer(client, ctx, input);
+    expect(out.rewrite.rewrite).toBe(`I rebuilt the credit report in SQL. ${gap.text}`);
+    expect(out.rewrite.placeholders).toEqual([gap]);
+  });
+
+  it("makes the checker retry if its own edit adds a claim, and never returns an unchecked rewrite", async () => {
+    const { client, transport } = testLLM();
+    transport.enqueue("rewrite", draft);
+    transport.enqueue("check_claims", edit("Those checks caught 3 errors."), edit("Those checks impressed the CFO."));
+    await expect(rewriteAnswer(client, ctx, input)).rejects.toMatchObject({ code: "schema_invalid" });
+    expect(JSON.stringify(transport.callsOf("check_claims")[1].messages)).toMatch(/adds words not in the sentence.*caught/);
   });
 });
 

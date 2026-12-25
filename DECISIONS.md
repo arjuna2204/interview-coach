@@ -123,3 +123,20 @@ Choices made where the build prompt left room. Newest at the bottom. Each entry:
 **Decision.** In `LLM_MODE=mock`, `lib/llm/fixtures/default.ts` answers every call type with replies that pass the schemas and guards, so the full flow runs offline (dev without a key, e2e, CI). The integration tests run the whole flow on these fixtures.
 
 A browser e2e test of personal mode needs a signed-in owner. That waits for a test-auth path (a seeded test user on a non-production Supabase branch); until then personal mode is covered by service-level and route-level integration tests.
+
+## D-017 · Prompt fixes from the first live interview (2026-12-26)
+
+**Decision.** A live run with the synthetic candidate showed three problems the mock tests couldn't:
+- The interviewer greeted the candidate again before every question. The voice prompt now says where the interview is (`interviewer_voice.v2`).
+- Rewrites added unsupported claims that had no number in them, such as a lesson or a later success. The rewriter prompt now forbids these explicitly (`rewriter.v2`). The prompt alone wasn't enough; see D-018.
+- Generated questions named competencies in free text, which would split progress tracking. They now use the same fixed list as stories (`question_generator.v2`).
+
+Version strings in traces and grades change with the prompt text; file names stay at `.v1`.
+
+## D-018 · Claim check on every rewrite (2026-12-26)
+
+**Decision.** After each rewrite, a second grader-tier call (`check_claims`, `claim_checker.v1`) compares every sentence with the candidate's answer, facts and confirmed stories. It returns edits, not a new text, and code applies them (`lib/core/claims.ts`). Outside placeholders, an edit may only use words from the sentence it replaces, phrases from the candidate's answer, and a short list of joining words, so the checker can't add claims of its own.
+
+**If it fails**, the rewrite is dropped and the review page says so. The grade is kept. An unchecked rewrite is never shown.
+
+**Verified live** on six rewrites from D-017 plus one fully supported answer: every invented claim noted by hand was caught, the supported answer was left alone, no retries. About $0.01-0.03 and 2-12 s per answer. This is a small sample, and the check is still a model's judgment, so it reduces invented wording rather than ruling it out.

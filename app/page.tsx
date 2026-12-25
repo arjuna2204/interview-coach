@@ -21,7 +21,7 @@ const DIFFERENCES = [
     title: "It won't make up your experience",
     chat: "Ask for a stronger answer and you may get a number you never said, which you then have to defend in the room.",
     coach:
-      "Every number in a rewrite is checked against your answer, your résumé and your saved stories. Missing details are left as marked gaps for you to fill in.",
+      "Every rewrite is checked against your answer, your résumé and your saved stories. Claims it can't trace back to you are cut or left as marked gaps for you to fill in.",
   },
   {
     title: "It keeps track of your progress",

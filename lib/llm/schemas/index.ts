@@ -100,7 +100,7 @@ export type ParsedJob = z.infer<typeof ParsedJob>;
 
 export const GeneratedQuestion = z.object({
   category: QuestionCategory,
-  competency: z.string(),
+  competency: Competency,
   difficulty: z.number().int().min(1).max(3),
   text: nonEmpty,
   why_asked: nonEmpty,
@@ -126,6 +126,16 @@ export const RewriteOutput = z.object({
   placeholders: z.array(z.object({ text: nonEmpty, what_is_needed: nonEmpty })),
 });
 export type RewriteOutput = z.infer<typeof RewriteOutput>;
+
+/** Edits that remove unsupported claims from a rewrite. Applied by lib/core/claims.ts. */
+export const ClaimEdit = z.object({
+  quote: nonEmpty,
+  problem: nonEmpty,
+  replacement: z.string(),
+  placeholders: z.array(z.object({ text: nonEmpty, what_is_needed: nonEmpty })),
+});
+export type ClaimEdit = z.infer<typeof ClaimEdit>;
+export const ClaimCheckOutput = z.object({ edits: z.array(ClaimEdit) });
 
 // ---------------------------------------------------------------- grade (§6.8)
 

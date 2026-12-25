@@ -95,6 +95,11 @@ export default async function ReviewPage({ params }: PageProps<"/app/sessions/[i
                         <span className="font-medium">Red flags:</span> {stored.red_flags.join("; ")}
                       </p>
                     )}
+                    {!grade.rewrite && (
+                      <p className="text-neutral-500">
+                        No stronger version for this answer: one couldn&apos;t be written and checked against your facts.
+                      </p>
+                    )}
                     {grade.rewrite && (
                       <div className="rounded-md bg-neutral-50 p-3 dark:bg-neutral-900">
                         <div className="mb-1 text-xs font-medium uppercase tracking-wide text-neutral-500">Stronger version (your facts only)</div>
